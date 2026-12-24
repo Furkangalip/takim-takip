@@ -19,4 +19,7 @@ Teknofest takımı için görev panosu. Site GitHub Pages'te yayınlanır, veril
 - İlk girişte kişi adını yazar. Adı Ekip sayfasında önceden ekliyse hesap ona bağlanır.
 - **Erişimi kapatma:** Üyeyi Ekip sayfasından sil. Hesabı tamamen kaldırmak için Supabase'den de sil.
 - **Şifresini unutan:** Supabase'den hesabını silip aynı e-postayla yeniden aç, aynı adla girsin.
+- **Özet:** Sana atananlar, geciken işler, kişi başına yük ve teslimlerin durumu. "Son 7 günde biten" sayısı, bu sürümden sonra kapatılan görevleri sayar.
+- **Takvim:** Görevi başka güne sürükleyince son tarihi değişir.
+- **Alt görev ve etiket:** Görevin penceresinden eklenir. Arama (⌘K / Ctrl K) etiketlere de bakar.
 - Yedek: Supabase'de **Table Editor > docs > Export**.
