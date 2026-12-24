@@ -3,39 +3,32 @@ window.Veri = (() => {
   const $ = q => document.querySelector(q);
   const c = window.TAKIM || {};
   const sb = c.url && c.key && window.supabase ? window.supabase.createClient(c.url, c.key) : null;
-  const HATA = [[/kod_yanlis/, 'Takım kodu yanlış.'], [/ad_yanlis/, 'Adını ve soyadını yaz.'], [/invalid login/i, 'E-posta veya şifre yanlış.'],
-    [/already registered/i, 'Bu e-postayla hesap var, giriş yap.'], [/not confirmed/i, 'Önce e-postana gelen onay bağlantısına tıkla.'],
-    [/password/i, 'Şifre en az 8 karakter olmalı.'], [/fetch|network|load failed/i, 'İnternet bağlantısı yok.'], [/rate|too many/i, 'Çok fazla deneme oldu, biraz sonra tekrar dene.']];
+  const HATA = [[/erisim_kapali/, 'Erişimin kapatılmış. Takım kaptanına sor.'], [/ad_yanlis/, 'Adını ve soyadını yaz.'], [/invalid login/i, 'E-posta veya şifre yanlış.'],
+    [/not confirmed/i, 'Hesabın henüz onaylanmamış. Takım kaptanına sor.'], [/fetch|network|load failed/i, 'İnternet bağlantısı yok.'], [/rate|too many/i, 'Çok fazla deneme oldu, biraz sonra tekrar dene.']];
   const anlat = e => HATA.find(([r]) => r.test(e?.message || ''))?.[1] || 'Bir sorun oldu, tekrar dene.';
   const at = r => { if (r.error) throw r.error; return r.data; };
 
-  // mod: giris | yeni (hesap aç ve katıl) | katil (hesap var, takımda değil)
+  // mod: giris | ad (yöneticinin açtığı hesapla ilk giriş)
   const form = mod => new Promise(tamam => {
     const g = $('#giris');
     const ciz = () => {
       const alan = (id, ad, tip, ek) => `<label>${ad}<input id="${id}" type="${tip}" required ${ek}></label>`;
-      g.innerHTML = `<form><h1>Takım takip</h1><p>${{ giris: 'Hesabınla giriş yap.', yeni: 'Hesap aç ve takıma katıl.', katil: 'Bu hesap henüz takımda değil.' }[mod]}</p>`
-        + (mod !== 'giris' ? alan('g-ad', 'Ad soyad', 'text', 'maxlength="60" autocomplete="name"') : '')
-        + (mod !== 'katil' ? alan('g-eposta', 'E-posta', 'email', 'autocomplete="email"') + alan('g-sifre', 'Şifre', 'password', `minlength="8" autocomplete="${mod === 'yeni' ? 'new' : 'current'}-password"`) : '')
-        + (mod !== 'giris' ? alan('g-kod', 'Takım kodu', 'text', 'autocomplete="off" autocapitalize="off" spellcheck="false"') : '')
-        + `<p class="err" role="alert"></p><button class="go">${mod === 'giris' ? 'Giriş yap' : 'Katıl'}</button>`
-        + `<button type="button" class="no">${{ giris: 'İlk kez mi giriyorsun? Katıl', yeni: 'Hesabım var, giriş yap', katil: 'Çıkış yap' }[mod]}</button></form>`;
+      g.innerHTML = `<form><h1>Takım takip</h1><p>${mod === 'giris' ? 'Takım hesabınla giriş yap.' : 'İlk girişin. Ekipte görünecek adını yaz.'}</p>`
+        + (mod === 'giris' ? alan('g-eposta', 'E-posta', 'email', 'autocomplete="email"') + alan('g-sifre', 'Şifre', 'password', 'autocomplete="current-password"')
+          : alan('g-ad', 'Ad soyad', 'text', 'maxlength="60" autocomplete="name"'))
+        + `<p class="err" role="alert"></p><button class="go">${mod === 'giris' ? 'Giriş yap' : 'Devam et'}</button>`
+        + (mod === 'ad' ? '<button type="button" class="no">Çıkış yap</button>' : '') + '</form>';
       g.hidden = false; document.body.classList.add('kapali');
       g.querySelector('input').focus();
-      g.querySelector('.no').onclick = async () => { if (mod === 'katil') { await sb.auth.signOut(); mod = 'giris'; } else mod = mod === 'giris' ? 'yeni' : 'giris'; ciz(); };
+      if (mod === 'ad') g.querySelector('.no').onclick = async () => { await sb.auth.signOut({ scope: 'local' }); mod = 'giris'; ciz(); };
       g.querySelector('form').onsubmit = async e => {
         e.preventDefault(); e.stopPropagation();
-        const b = g.querySelector('.go'), hata = g.querySelector('.err'), v = i => $('#' + i)?.value.trim(); b.disabled = true; hata.textContent = '';
-        const ad = v('g-ad'), kod = v('g-kod');
+        const b = g.querySelector('.go'), hata = g.querySelector('.err'); b.disabled = true; hata.textContent = '';
         try {
-          if (mod !== 'katil') {
-            const kim = { email: v('g-eposta'), password: $('#g-sifre').value };
-            const d = at(mod === 'yeni' ? await sb.auth.signUp(kim) : await sb.auth.signInWithPassword(kim));
-            if (!d.session) { hata.textContent = 'E-postana gelen onay bağlantısına tıkla, sonra giriş yap.'; return; }
-          }
-          if (kod) { try { at(await sb.rpc('katil', { p_kod: kod, p_ad: ad })); } catch (x) { mod = 'katil'; ciz(); $('#g-ad').value = ad; g.querySelector('.err').textContent = anlat(x); return; } }
+          if (mod === 'giris') at(await sb.auth.signInWithPassword({ email: $('#g-eposta').value.trim(), password: $('#g-sifre').value }));
+          else at(await sb.rpc('ilk_giris', { p_ad: $('#g-ad').value }));
           const me = await uyelik();
-          if (!me) { mod = 'katil'; ciz(); return; }
+          if (!me) { mod = 'ad'; ciz(); return; }
           g.hidden = true; g.innerHTML = ''; document.body.classList.remove('kapali'); tamam(me);
         } catch (x) { hata.textContent = anlat(x); } finally { b.disabled = false; }
       };
@@ -83,7 +76,7 @@ window.Veri = (() => {
       if (!sb) return null;
       const { data } = await sb.auth.getSession();
       let me = data.session ? await uyelik() : 0;
-      if (!me) me = await form(data.session ? 'katil' : 'giris');
+      if (!me) me = await form(data.session ? 'ad' : 'giris');
       sb.auth.onAuthStateChange(o => { if (o === 'SIGNED_OUT') location.reload(); });
       return { db: depo(), me };
     },
